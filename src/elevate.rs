@@ -29,7 +29,11 @@ pub fn set(tweaks: &[&Tweak], enable: bool) -> Result<()> {
     }
     let ids: Vec<_> = tweaks.iter().map(|tweak| tweak.id).collect();
     let switch = if enable { "on" } else { "off" };
-    match run(&format!("{FLAG} {} {switch} {}", user_sid()?, ids.join(" ")))? {
+    match run(&format!(
+        "{FLAG} {} {switch} {}",
+        user_sid()?,
+        ids.join(" ")
+    ))? {
         0 => Ok(()),
         code => Err(windows::core::Error::from_hresult(HRESULT(code as i32)).into()),
     }

@@ -194,11 +194,7 @@ pub mod raw_mouse {
     pub fn set(enable: bool) -> Result<()> {
         let mut mouse = get()?;
         mouse[2] = (!enable).into();
-        Ok(save_parameters(
-            SPI_SETMOUSE,
-            0,
-            mouse.as_mut_ptr().cast(),
-        )?)
+        Ok(save_parameters(SPI_SETMOUSE, 0, mouse.as_mut_ptr().cast())?)
     }
 }
 

@@ -53,7 +53,9 @@ pub fn install(progress: impl Fn(String)) -> Result<String> {
     // WinGet may be open in a terminal while it is being updated.
     options.SetForceAppShutdown(true)?;
     for entry in fs::read_dir(folder.0.join("x64"))? {
-        options.DependencyPackageUris()?.Append(&uri(&entry?.path())?)?;
+        options
+            .DependencyPackageUris()?
+            .Append(&uri(&entry?.path())?)?;
     }
     let result = PackageManager::new()?
         .AddPackageByUriAsync(&uri(&bundle)?, &options)?
@@ -80,7 +82,14 @@ fn uri(path: &Path) -> Result<Uri> {
 fn download(name: &str, folder: &Path, progress: &impl Fn(String)) -> Result<PathBuf> {
     let path = folder.join(name);
     let mut curl = system_command("curl.exe")
-        .args(["--fail", "--location", "--silent", "--retry", "3", "--output"])
+        .args([
+            "--fail",
+            "--location",
+            "--silent",
+            "--retry",
+            "3",
+            "--output",
+        ])
         .arg(&path)
         .arg(format!("{RELEASE}/{name}"))
         .spawn()?;

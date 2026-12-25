@@ -6,9 +6,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::Shell::{
-    SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, ShellExecuteW,
-};
+use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetShellWindow, HWND_BROADCAST, MB_ICONERROR, MessageBoxW, SMTO_ABORTIFHUNG, SW_SHOWNORMAL,
     SendMessageTimeoutW, WM_SETTINGCHANGE,
@@ -94,5 +92,12 @@ pub fn restart_explorer() -> Result<()> {
 
 pub fn error_box(message: &str) {
     // SAFETY: both strings outlive the call.
-    unsafe { MessageBoxW(None, &HSTRING::from(message), w!("postinstall"), MB_ICONERROR) };
+    unsafe {
+        MessageBoxW(
+            None,
+            &HSTRING::from(message),
+            w!("postinstall"),
+            MB_ICONERROR,
+        )
+    };
 }

@@ -25,7 +25,8 @@ pub fn run() -> Result<()> {
     let winget = Item {
         heading: "WinGet".into(),
         title: "WinGet".into(),
-        detail: "Microsoft's app installer. The apps below need it, and LTSC does not include it.".into(),
+        detail: "Microsoft's app installer. The apps below need it, and LTSC does not include it."
+            .into(),
         action: "Update".into(),
         ..Default::default()
     };

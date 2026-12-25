@@ -2,13 +2,16 @@ name: CI
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
 
 jobs:
-  build:
+  check:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v5
@@ -16,13 +19,75 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings
-      - run: cargo fmt
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: Keep the test program for the live tests
+        shell: pwsh
+        run: |
+          $built = cargo test --locked --no-run --message-format json | ConvertFrom-Json
+          Copy-Item ($built | Where-Object { $_.executable }).executable tests.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tests
+          path: tests.exe
+
+  build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postinstall
+          path: target/x86_64-pc-windows-msvc/release/postinstall.exe
+
+  # Changes a real Windows. This image is the same build as Windows 11 LTSC 2024.
+  live:
+    needs: check
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [tweak, winget]
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: tests
+      - name: Add a microphone
+        if: matrix.test == 'tweak'
+        uses: LABSN/sound-ci-helpers@v1
+      - name: Remove WinGet
+        if: matrix.test == 'winget'
+        shell: powershell
+        run: Get-AppxPackage Microsoft.DesktopAppInstaller | Remove-AppxPackage
+      - run: .\tests.exe --ignored --nocapture live_${{ matrix.test == 'tweak' && 'every' || 'winget' }}
+
+  window:
+    needs: build
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: postinstall
+      - name: Screenshot
+        shell: powershell
+        run: |
+          (Get-Item postinstall.exe).Length
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $app = Start-Process .\postinstall.exe -PassThru
+          foreach ($shot in 1..2) {
+            Start-Sleep 6
+            $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $image = New-Object Drawing.Bitmap $area.Width, $area.Height
+            [Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+            $image.Save("$PWD\shot$shot.png")
+          }
+          if ($app.HasExited) { throw "exited with $($app.ExitCode)" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: fixups
-          path: |
-            Cargo.lock
-            src
-      - run: cargo test --target x86_64-pc-windows-msvc
+          name: screenshots
+          path: shot*.png
