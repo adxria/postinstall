@@ -1,0 +1,227 @@
+import { Button, CheckBox, Palette, ScrollView, Spinner, TabWidget } from "std-widgets.slint";
+
+export enum Page { settings, apps, manual }
+
+export enum Status { checking, off, done, working, failed, unavailable, manual }
+
+export struct Item {
+    // Set on the first item of a section.
+    heading: string,
+    title: string,
+    detail: string,
+    status: Status,
+    ticked: bool,
+    // Progress, a result or an error.
+    note: string,
+    // What can be done once the item is done, such as Undo.
+    action: string,
+    openable: bool,
+}
+
+component ItemRow inherits VerticalLayout {
+    in-out property <Item> item;
+    in property <bool> busy;
+    callback toggled(bool);
+    callback action;
+    callback open;
+
+    if item.heading != "": VerticalLayout {
+        padding-top: 18px;
+        padding-bottom: 6px;
+        Text {
+            text: item.heading;
+            font-size: 16px;
+            font-weight: 600;
+            accessible-role: text;
+        }
+    }
+
+    Rectangle {
+        background: Palette.alternate-background;
+        border-radius: 6px;
+
+        HorizontalLayout {
+            padding: 10px;
+            padding-left: 14px;
+            spacing: 10px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                alignment: center;
+
+                if item.status == Status.off || item.status == Status.failed: CheckBox {
+                    text: item.title;
+                    checked: item.ticked;
+                    enabled: !busy;
+                    toggled => { root.toggled(self.checked); }
+                }
+                if item.status != Status.off && item.status != Status.failed: HorizontalLayout {
+                    spacing: 8px;
+                    if item.status != Status.manual: VerticalLayout {
+                        alignment: center;
+                        if item.status == Status.working || item.status == Status.checking: Spinner {
+                            width: 20px;
+                            height: 20px;
+                            indeterminate: true;
+                        }
+                        if item.status == Status.done || item.status == Status.unavailable: Text {
+                            width: 20px;
+                            horizontal-alignment: center;
+                            text: item.status == Status.done ? "✓" : "–";
+                            font-weight: 700;
+                            color: item.status == Status.done ? Palette.accent-background : Palette.foreground;
+                        }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        min-height: 20px;
+                        vertical-alignment: center;
+                        text: item.title;
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: item.status == Status.manual ? 0px : 28px;
+                    Text {
+                        text: item.detail;
+                        wrap: word-wrap;
+                        font-size: 12px;
+                        opacity: 0.7;
+                    }
+                }
+                if item.note != "": HorizontalLayout {
+                    padding-left: 28px;
+                    Text {
+                        text: item.note;
+                        wrap: word-wrap;
+                        font-size: 12px;
+                        color: item.status == Status.failed ? (Palette.color-scheme == ColorScheme.dark ? #ff99a4 : #c42b1c) : Palette.foreground;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 6px;
+                    if item.status == Status.done && item.action != "": Button {
+                        text: item.action;
+                        enabled: !busy;
+                        accessible-label: item.action + " " + item.title;
+                        clicked => { root.action(); }
+                    }
+                    if item.openable: Button {
+                        text: "Open";
+                        accessible-label: "Open " + item.title;
+                        clicked => { root.open(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component ItemList inherits ScrollView {
+    in property <[Item]> items;
+    in property <bool> busy;
+    callback changed;
+    callback action(int);
+    callback open(int);
+
+    VerticalLayout {
+        width: root.visible-width;
+        padding-right: 14px;
+        padding-bottom: 14px;
+        spacing: 4px;
+        alignment: start;
+        for item[index] in items: ItemRow {
+            item: item;
+            busy: root.busy;
+            toggled(ticked) => {
+                item.ticked = ticked;
+                root.changed();
+            }
+            action => { root.action(index); }
+            open => { root.open(index); }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    in property <[Item]> settings;
+    in property <[Item]> apps;
+    in property <[Item]> manual;
+    in property <string> summary;
+    // How many items are ticked and still to do.
+    in property <int> pending;
+    in property <bool> busy;
+    in property <bool> explorer-is-stale;
+
+    callback changed;
+    callback apply;
+    callback action(Page, int);
+    callback open(Page, int);
+    callback restart-explorer;
+
+    title: "postinstall";
+    icon: @image-url("../assets/icon.png");
+    preferred-width: 760px;
+    preferred-height: 760px;
+    min-width: 520px;
+    min-height: 400px;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 12px;
+
+        TabWidget {
+            vertical-stretch: 1;
+            Tab {
+                title: "Settings";
+                ItemList {
+                    items: root.settings;
+                    busy: root.busy;
+                    changed => { root.changed(); }
+                    action(index) => { root.action(Page.settings, index); }
+                    open(index) => { root.open(Page.settings, index); }
+                }
+            }
+            Tab {
+                title: "Apps";
+                ItemList {
+                    items: root.apps;
+                    busy: root.busy;
+                    changed => { root.changed(); }
+                    action(index) => { root.action(Page.apps, index); }
+                }
+            }
+            Tab {
+                title: "By hand";
+                ItemList {
+                    items: root.manual;
+                    open(index) => { root.open(Page.manual, index); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                text: root.summary;
+                wrap: word-wrap;
+            }
+            if root.explorer-is-stale && !root.busy: Button {
+                text: "Restart Explorer";
+                clicked => { root.restart-explorer(); }
+            }
+            Button {
+                primary: true;
+                enabled: root.pending > 0 && !root.busy;
+                text: root.busy ? "Working…" : root.pending == 0 ? "Apply" : "Apply " + root.pending;
+                clicked => { root.apply(); }
+            }
+        }
+    }
+}

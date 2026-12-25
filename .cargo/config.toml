@@ -1,2 +1,7 @@
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]
+rustflags = [
+    # No Visual C++ runtime needed on a fresh install.
+    "-Ctarget-feature=+crt-static",
+    # Load DLLs from System32 only, never from the Downloads folder next to the exe.
+    "-Clink-arg=/DEPENDENTLOADFLAG:0x800",
+]

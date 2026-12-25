@@ -1,22 +1,27 @@
-#![cfg_attr(windows, windows_subsystem = "windows")]
-#![deny(unsafe_code)]
+#![windows_subsystem = "windows"]
 
-#[cfg(any(windows, test))]
-mod installer;
-#[cfg(windows)]
-mod settings;
-#[cfg(windows)]
-#[allow(unsafe_code)]
-mod windows;
-#[cfg(any(windows, test))]
+mod audio;
+mod catalog;
+mod elevate;
+mod setting;
+mod shell;
+#[cfg(test)]
+mod tests;
+mod ui;
 mod winget;
 
-#[cfg(windows)]
-fn main() -> std::process::ExitCode {
-    windows::run()
-}
+use std::process::ExitCode;
 
-#[cfg(not(windows))]
-fn main() {
-    eprintln!("Build postinstall for x86_64-pc-windows-msvc to run it on Windows.");
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == elevate::FLAG) {
+        return elevate::serve(&args[1..]);
+    }
+    match ui::run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            shell::error_box(&error.to_string());
+            ExitCode::FAILURE
+        }
+    }
 }

@@ -1,9 +1,11 @@
 fn main() {
-    println!("cargo:rerun-if-changed=res/app.rc");
-    println!("cargo:rerun-if-changed=res/app.manifest");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        embed_resource::compile("res/app.rc", embed_resource::NONE)
-            .manifest_required()
-            .expect("compile Windows dialog resources");
-    }
+    slint_build::compile("ui/main.slint").expect("compile the UI");
+
+    println!("cargo:rerun-if-changed=assets");
+    winresource::WindowsResource::new()
+        .set_icon("assets/icon.ico")
+        .set_manifest_file("assets/app.manifest")
+        .set("FileDescription", "postinstall")
+        .compile()
+        .expect("embed the icon and manifest");
 }
