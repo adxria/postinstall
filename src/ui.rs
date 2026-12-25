@@ -3,6 +3,7 @@
 use crate::catalog::{APPS, Effective, MANUAL, TWEAKS, Tweak};
 use crate::{elevate, shell, winget};
 use anyhow::Result;
+use slint::winit_030::{WinitWindowAccessor, winit::window::Theme};
 use slint::{Model, ModelRc, PhysicalPosition, VecModel, Weak};
 use std::thread;
 
@@ -72,6 +73,10 @@ pub fn run() -> Result<()> {
     });
 
     window.show()?;
+    // The widgets are always dark. This does the same for the title bar.
+    window
+        .window()
+        .with_winit_window(|window| window.set_theme(Some(Theme::Dark)));
     fit_to_screen(&window);
     work(&window, |ui| ui.detect());
     Ok(window.run()?)

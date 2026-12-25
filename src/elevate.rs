@@ -46,7 +46,9 @@ pub fn serve(args: &[String]) -> ExitCode {
             bail!("missing arguments");
         };
         USER_SID.set(sid.clone()).expect("set only here");
-        let tweaks = TWEAKS.iter().filter(|tweak| ids.iter().any(|id| id == tweak.id));
+        let tweaks = TWEAKS
+            .iter()
+            .filter(|tweak| ids.iter().any(|id| id == tweak.id));
         set_all(tweaks, switch == "on")
     })();
     let Err(error) = result else {

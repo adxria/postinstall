@@ -8,8 +8,8 @@ use std::time::Duration;
 use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
 use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetShellWindow, HWND_BROADCAST, MB_ICONERROR, MessageBoxW, SMTO_ABORTIFHUNG,
-    SPI_GETWORKAREA, SW_SHOWNORMAL, SendMessageTimeoutW, SystemParametersInfoW, WM_SETTINGCHANGE,
+    GetShellWindow, HWND_BROADCAST, MB_ICONERROR, MessageBoxW, SMTO_ABORTIFHUNG, SPI_GETWORKAREA,
+    SW_SHOWNORMAL, SendMessageTimeoutW, SystemParametersInfoW, WM_SETTINGCHANGE,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
