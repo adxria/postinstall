@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetShellWindow, HWND_BROADCAST, MB_ICONERROR, MessageBoxW, SMTO_ABORTIFHUNG, SPI_GETWORKAREA,
@@ -90,8 +91,8 @@ pub fn restart_explorer() -> Result<()> {
     Ok(())
 }
 
-/// The primary screen without the taskbar, in physical pixels.
-pub fn work_area() -> RECT {
+/// The primary screen without the taskbar in physical pixels, and its scale factor.
+pub fn work_area() -> (RECT, f32) {
     let mut area = RECT::default();
     // SAFETY: this action writes one RECT. On failure the area stays empty.
     let _ = unsafe {
@@ -102,7 +103,9 @@ pub fn work_area() -> RECT {
             Default::default(),
         )
     };
-    area
+    // SAFETY: no arguments and no preconditions.
+    let dpi = unsafe { GetDpiForSystem() };
+    (area, dpi as f32 / 96.0)
 }
 
 pub fn error_box(message: &str) {

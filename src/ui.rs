@@ -3,8 +3,8 @@
 use crate::catalog::{APPS, Effective, MANUAL, TWEAKS, Tweak};
 use crate::{elevate, shell, winget};
 use anyhow::Result;
-use slint::winit_030::{WinitWindowAccessor, winit::window::Theme};
-use slint::{Model, ModelRc, PhysicalPosition, VecModel, Weak};
+use slint::winit_030::winit::window::Theme;
+use slint::{LogicalSize, Model, ModelRc, PhysicalPosition, VecModel, Weak};
 use std::thread;
 
 slint::include_modules!();
@@ -14,6 +14,10 @@ const WINGET: usize = 0;
 const FIRST_APP: usize = 1;
 
 pub fn run() -> Result<()> {
+    // The widgets are always dark. This does the same for the title bar.
+    slint::BackendSelector::new()
+        .with_winit_window_attributes_hook(|window| window.with_theme(Some(Theme::Dark)))
+        .select()?;
     let window = MainWindow::new()?;
     window.set_settings(model(TWEAKS.iter().map(|tweak| Item {
         heading: tweak.section.into(),
@@ -72,11 +76,6 @@ pub fn run() -> Result<()> {
         });
     });
 
-    window.show()?;
-    // The widgets are always dark. This does the same for the title bar.
-    window
-        .window()
-        .with_winit_window(|window| window.set_theme(Some(Theme::Dark)));
     fit_to_screen(&window);
     work(&window, |ui| ui.detect());
     Ok(window.run()?)
@@ -85,18 +84,18 @@ pub fn run() -> Result<()> {
 /// Centers the window and keeps the Apply button on screen. Until Windows has a graphics driver, the
 /// screen is often only 1024x768.
 fn fit_to_screen(window: &MainWindow) {
+    const SIZE: f32 = 760.0;
     const TITLE_BAR: f32 = 32.0;
-    let window = window.window();
-    let scale = window.scale_factor();
-    let area = shell::work_area();
-    let (width, height) = (area.right - area.left, area.bottom - area.top);
-    let title_bar = (TITLE_BAR * scale) as i32;
-    let mut size = window.size();
-    size.height = size.height.min((height - 2 * title_bar).max(0) as u32);
-    window.set_size(size);
-    window.set_position(PhysicalPosition::new(
-        area.left + (width - size.width as i32) / 2,
-        area.top + (height - size.height as i32 - title_bar) / 2,
+    let (area, scale) = shell::work_area();
+    let (width, height) = (
+        (area.right - area.left) as f32 / scale,
+        (area.bottom - area.top) as f32 / scale,
+    );
+    let size = LogicalSize::new(SIZE.min(width), SIZE.min(height - 2.0 * TITLE_BAR));
+    window.window().set_size(size);
+    window.window().set_position(PhysicalPosition::new(
+        area.left + ((width - size.width) / 2.0 * scale) as i32,
+        area.top + ((height - size.height - TITLE_BAR) / 2.0 * scale) as i32,
     ));
 }
 
