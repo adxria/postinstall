@@ -341,8 +341,8 @@ pub static TWEAKS: &[Tweak] = &[
     Tweak {
         id: "print-screen",
         section: "Mouse and keyboard",
-        title: "Print Screen copies the whole screen",
-        detail: "Win+Shift+S still selects an area.",
+        title: "Free the Print Screen key",
+        detail: "Stops Windows from opening its snipping tool, so ShareX can use the key.",
         effective: Effective::AfterSignIn,
         page: Some("ms-settings:easeofaccess-keyboard"),
         settings: &[user(
