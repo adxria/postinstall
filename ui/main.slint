@@ -26,7 +26,7 @@ component ItemRow inherits VerticalLayout {
     callback open;
 
     if item.heading != "": VerticalLayout {
-        padding-top: 18px;
+        padding-top: 10px;
         padding-bottom: 6px;
         Text {
             text: item.heading;
@@ -130,6 +130,7 @@ component ItemList inherits ScrollView {
 
     VerticalLayout {
         width: root.visible-width;
+        padding-top: 12px;
         padding-right: 14px;
         padding-bottom: 14px;
         spacing: 4px;

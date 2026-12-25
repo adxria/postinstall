@@ -61,12 +61,13 @@ pub fn install(progress: impl Fn(String)) -> Result<String> {
     );
     elevate::provision_winget(folder)?;
 
-    // Windows would do this at the next sign-in. WinGet may be open while it is being updated.
+    // Windows would do this at the next sign-in. Do not ask it to close apps that use the old version:
+    // it then ends this process too.
     let registered = PackageManager::new()?
         .RegisterPackageByFamilyNameAndOptionalPackagesAsync(
             &HSTRING::from(FAMILY),
             None,
-            DeploymentOptions::ForceApplicationShutdown,
+            DeploymentOptions::None,
             None,
             None,
         )?

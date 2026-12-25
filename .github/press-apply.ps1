@@ -39,6 +39,7 @@ function Click($pattern) {
 # Only visible rows can be found.
 function Scroll-Down {
     $null = [Win32.Mouse]::SetCursorPos(500, 400)
+    Start-Sleep -Milliseconds 300
     foreach ($i in 1..40) { [Win32.Mouse]::mouse_event(0x800, 0, 0, -120, [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 }
     Start-Sleep 1
 }
