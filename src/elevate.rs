@@ -10,7 +10,9 @@ use anyhow::{Result, anyhow, bail};
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::process::ExitCode;
-use windows::Win32::Foundation::{E_FAIL, ERROR_CANCELLED, HANDLE, HLOCAL, LocalFree, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{
+    E_FAIL, ERROR_CANCELLED, HANDLE, HLOCAL, LocalFree, WAIT_OBJECT_0,
+};
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
 use windows::Win32::System::Threading::{

@@ -63,7 +63,7 @@ pub fn install(progress: impl Fn(String)) -> Result<String> {
 
     // Windows would do this at the next sign-in. WinGet may be open while it is being updated.
     let registered = PackageManager::new()?
-        .RegisterPackageByFamilyNameAsync(
+        .RegisterPackageByFamilyNameAndOptionalPackagesAsync(
             &HSTRING::from(FAMILY),
             None,
             DeploymentOptions::ForceApplicationShutdown,
