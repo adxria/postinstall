@@ -1,20 +1,24 @@
 //! Installs WinGet, which LTSC does not ship, and then uses it to install apps.
 
+use crate::elevate;
 use crate::shell::{hidden, system_command};
 use anyhow::{Context, Result, bail, ensure};
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
-use windows::Foundation::Uri;
-use windows::Management::Deployment::{AddPackageOptions, PackageManager};
+use windows::Management::Deployment::{DeploymentOptions, PackageManager};
 use windows::Win32::Foundation::ERROR_INSTALL_PACKAGE_DOWNGRADE;
-use windows::core::HSTRING;
+use windows::core::{HRESULT, HSTRING};
 
 const RELEASE: &str = "https://github.com/microsoft/winget-cli/releases/latest/download";
+const RELEASE_INFO: &str = "https://api.github.com/repos/microsoft/winget-cli/releases/latest";
+const FAMILY: &str = "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe";
 const BUNDLE: &str = "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle";
 const DEPENDENCIES: &str = "DesktopAppInstaller_Dependencies.zip";
+const LICENSE: &str = "License1.xml";
 
 fn winget() -> Result<Command> {
     let apps = std::env::var_os("LOCALAPPDATA").context("This account has no app data folder.")?;
@@ -34,42 +38,44 @@ pub fn version() -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().into())
 }
 
-/// Installs or updates WinGet for this account. Windows itself refuses a package whose signature
-/// does not check out, so the downloads need no separate verification.
+/// Installs or updates WinGet. Editions without the Store, such as LTSC, only run it with the license
+/// file from the same release, and only an administrator can add that.
 pub fn install(progress: impl Fn(String)) -> Result<String> {
     let folder = TempFolder::create()?;
-    let bundle = download(BUNDLE, &folder.0, &progress)?;
-    let archive = download(DEPENDENCIES, &folder.0, &progress)?;
+    let folder = &folder.0;
+    download(&license_url()?, &folder.join(LICENSE), &progress)?;
+    for name in [BUNDLE, DEPENDENCIES] {
+        download(&format!("{RELEASE}/{name}"), &folder.join(name), &progress)?;
+    }
 
     progress("Installing…".into());
     let unpacked = system_command("tar.exe")
         .arg("-xf")
-        .arg(&archive)
+        .arg(folder.join(DEPENDENCIES))
         .arg("-C")
-        .arg(&folder.0)
-        .output()?;
+        .arg(folder)
+        .status()?;
     ensure!(
-        unpacked.status.success(),
+        unpacked.success(),
         "Could not unpack the WinGet dependencies."
     );
+    elevate::provision_winget(folder)?;
 
-    let options = AddPackageOptions::new()?;
-    // WinGet may be open in a terminal while it is being updated.
-    options.SetForceAppShutdown(true)?;
-    for entry in fs::read_dir(folder.0.join("x64"))? {
-        options
-            .DependencyPackageUris()?
-            .Append(&uri(&entry?.path())?)?;
-    }
-    let result = PackageManager::new()?
-        .AddPackageByUriAsync(&uri(&bundle)?, &options)?
+    // Windows would do this at the next sign-in. WinGet may be open while it is being updated.
+    let registered = PackageManager::new()?
+        .RegisterPackageByFamilyNameAsync(
+            &HSTRING::from(FAMILY),
+            None,
+            DeploymentOptions::ForceApplicationShutdown,
+            None,
+            None,
+        )?
         .join()?;
-    let code = result.ExtendedErrorCode()?;
-    if code.is_err() && code != ERROR_INSTALL_PACKAGE_DOWNGRADE.to_hresult() {
-        bail!("{}", result.ErrorText()?);
+    if registered.ExtendedErrorCode()?.is_err() {
+        bail!("{}", registered.ErrorText()?);
     }
 
-    // The winget command can take a moment to appear after the package is registered.
+    // The winget command can take a moment to appear.
     let mut found = version();
     for _ in 0..20 {
         if found.is_ok() {
@@ -81,29 +87,52 @@ pub fn install(progress: impl Fn(String)) -> Result<String> {
     found.context("WinGet is installed but does not start yet. Sign out and in, then try again")
 }
 
-fn uri(path: &Path) -> Result<Uri> {
-    Ok(Uri::CreateUri(&HSTRING::from(path))?)
+/// The elevated part of [`install`]. Windows refuses packages without a trusted signature, so it does
+/// not matter that the folder is writable without elevation.
+pub fn provision(folder: &Path) -> Result<()> {
+    let option = |name: &str, path: &Path| {
+        let mut option = OsString::from(name);
+        option.push(path);
+        option
+    };
+    let mut dism = system_command("dism.exe");
+    dism.args(["/Online", "/Quiet", "/NoRestart"])
+        .args(["/Add-ProvisionedAppxPackage", "/Region:all"])
+        .arg(option("/PackagePath:", &folder.join(BUNDLE)))
+        .arg(option("/LicensePath:", &folder.join(LICENSE)));
+    for entry in fs::read_dir(folder.join("x64"))? {
+        dism.arg(option("/DependencyPackagePath:", &entry?.path()));
+    }
+    let code = HRESULT(dism.status()?.code().unwrap_or(1));
+    if code != ERROR_INSTALL_PACKAGE_DOWNGRADE.to_hresult() {
+        code.ok()?;
+    }
+    Ok(())
 }
 
-fn download(name: &str, folder: &Path, progress: &impl Fn(String)) -> Result<PathBuf> {
-    let path = folder.join(name);
-    let mut curl = system_command("curl.exe")
-        .args([
-            "--fail",
-            "--location",
-            "--silent",
-            "--retry",
-            "3",
-            "--output",
-        ])
-        .arg(&path)
-        .arg(format!("{RELEASE}/{name}"))
-        .spawn()?;
+/// The license has a different name in every release.
+fn license_url() -> Result<String> {
+    let info = curl(RELEASE_INFO).output()?;
+    String::from_utf8_lossy(&info.stdout)
+        .split('"')
+        .find(|text| text.starts_with("https://") && text.ends_with("_License1.xml"))
+        .map(str::to_owned)
+        .context("Could not find the latest WinGet release. Check the internet connection")
+}
+
+fn curl(url: &str) -> Command {
+    let mut curl = system_command("curl.exe");
+    curl.args(["--fail", "--location", "--silent", "--retry", "3", url]);
+    curl
+}
+
+fn download(url: &str, path: &Path, progress: &impl Fn(String)) -> Result<()> {
+    let mut curl = curl(url).arg("--output").arg(path).spawn()?;
     let status = loop {
         if let Some(status) = curl.try_wait()? {
             break status;
         }
-        let bytes = fs::metadata(&path).map_or(0, |file| file.len());
+        let bytes = fs::metadata(path).map_or(0, |file| file.len());
         progress(format!("Downloading… {} MB", bytes / 1_000_000));
         std::thread::sleep(Duration::from_millis(250));
     };
@@ -111,7 +140,7 @@ fn download(name: &str, folder: &Path, progress: &impl Fn(String)) -> Result<Pat
         status.success(),
         "Could not download WinGet. Check the internet connection."
     );
-    Ok(path)
+    Ok(())
 }
 
 struct TempFolder(PathBuf);
