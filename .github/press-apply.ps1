@@ -34,6 +34,7 @@ function Wait-Control($pattern, $seconds = 30) {
 function Click($pattern) {
     $area = (Wait-Control $pattern).Current.BoundingRectangle
     $null = [Win32.Mouse]::SetCursorPos($area.X + 12, $area.Y + $area.Height / 2)
+    Start-Sleep -Milliseconds 300
     foreach ($flag in 2, 4) { [Win32.Mouse]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 50 }
 }
 # Only visible rows can be found.
