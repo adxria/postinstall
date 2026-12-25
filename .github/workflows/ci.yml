@@ -44,50 +44,51 @@ jobs:
           name: postinstall
           path: target/x86_64-pc-windows-msvc/release/postinstall.exe
 
-  # Changes a real Windows. This image is the same build as Windows 11 LTSC 2024.
-  live:
+  # Changes a real Windows. The 2025 image is the same build as Windows 11 LTSC 2024.
+  tweaks:
     needs: check
     runs-on: windows-2025
-    strategy:
-      fail-fast: false
-      matrix:
-        test: [tweak, winget]
     steps:
       - uses: actions/download-artifact@v5
         with:
           name: tests
       - name: Add a microphone
-        if: matrix.test == 'tweak'
         uses: LABSN/sound-ci-helpers@v1
-      - name: Remove WinGet
-        if: matrix.test == 'winget'
-        shell: powershell
-        run: Get-AppxPackage Microsoft.DesktopAppInstaller | Remove-AppxPackage
-      - run: .\tests.exe --ignored --nocapture live_${{ matrix.test == 'tweak' && 'every' || 'winget' }}
+      - run: .\tests.exe --ignored --nocapture live_every
+
+  # The 2022 image has no WinGet, as on LTSC. The 2025 image has an old one to update.
+  winget:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: tests
+      - shell: powershell
+        run: |
+          .\.github\as-user.ps1 "$PWD\tests.exe --ignored --nocapture live_winget > out.txt 2>&1"
+          for ($i = 0; $i -lt 300 -and -not (Select-String "test result" out.txt -Quiet); $i++) { Start-Sleep 1 }
+          Get-Content out.txt
+          if (-not (Select-String "test result: ok. 1 passed" out.txt -Quiet)) { throw "failed" }
 
   window:
     needs: build
     runs-on: windows-2025
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
           name: postinstall
-      - name: Screenshot
+      - name: Press Apply and check the result
         shell: powershell
-        run: |
-          (Get-Item postinstall.exe).Length
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $app = Start-Process .\postinstall.exe -PassThru
-          foreach ($shot in 1..2) {
-            Start-Sleep 6
-            $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $image = New-Object Drawing.Bitmap $area.Width, $area.Height
-            [Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
-            $image.Save("$PWD\shot$shot.png")
-          }
-          if ($app.HasExited) { throw "exited with $($app.ExitCode)" }
+        run: .\.github\press-apply.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots
-          path: shot*.png
+          path: "*.png"
