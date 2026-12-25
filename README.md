@@ -14,7 +14,7 @@ Built for Windows 11 IoT Enterprise LTSC 2024 (x64). Most of it also works on re
 
 Every change is read back from Windows after it is made. If a Windows update breaks one, its row says so, and **Open** takes you to the matching Windows page where there is one. **Undo** restores the Windows default.
 
-Run it from the account you are setting up, without **Run as administrator**. Windows asks for approval once for the two settings that need it, and some app installers ask on their own.
+Run it from the account you are setting up, without **Run as administrator**. Windows asks for approval once for the two settings that need it and once for WinGet. Some app installers ask on their own.
 
 ## The microphone setting
 
@@ -36,6 +36,6 @@ cargo build --release
 
 Or let GitHub do it: every push builds `postinstall.exe` as a download on the Actions page, and pushing a tag such as `v0.2.0` publishes a release.
 
-`cargo test` is safe to run anywhere. The ignored tests change the computer they run on. CI runs them on a throwaway Windows with the same build number as LTSC 2024, where they apply and undo every setting and install WinGet from nothing.
+`cargo test` is safe to run anywhere. The ignored tests change the computer they run on. CI runs them on throwaway Windows machines, where it applies and undoes every setting, installs WinGet from nothing, and presses **Apply** in the real window from a brand-new account.
 
 The interface is made with [Slint](https://slint.dev).

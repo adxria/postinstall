@@ -85,12 +85,7 @@ jobs:
             Get-CimInstance Win32_Process | Where-Object { $_.Name -match "dism|winget|tar|tests|curl|WizTree" } | ForEach-Object { "left: $($_.Name) $($_.CommandLine)" }
             throw "timed out"
           }
-          if ($test.ExitCode) {
-            "exit code 0x{0:X}" -f $test.ExitCode
-            Get-WinEvent -FilterHashtable @{ LogName = "Application"; Level = 1, 2; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction Ignore | Format-List TimeCreated, ProviderName, Message
-            Get-WinEvent -LogName Microsoft-Windows-AppXDeploymentServer/Operational -MaxEvents 60 | Where-Object Message -match "terminat|shut|kill|error|tests" | Format-List TimeCreated, Id, Message
-            throw "failed"
-          }
+          if ($test.ExitCode) { throw "exit code 0x{0:X}" -f $test.ExitCode }
 
   # Drives the real program as people use it.
   window:
@@ -117,3 +112,17 @@ jobs:
         with:
           name: screenshots-${{ matrix.os }}-${{ matrix.account }}
           path: "*.png"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [format, tweaks, winget, window]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: postinstall
+      - run: gh release create "$GITHUB_REF_NAME" postinstall.exe --repo "$GITHUB_REPOSITORY" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
