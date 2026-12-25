@@ -4,9 +4,7 @@ use crate::catalog::{APPS, Effective, MANUAL, TWEAKS, Tweak};
 use crate::{elevate, shell, winget};
 use anyhow::Result;
 use slint::winit_030::winit::window::Theme;
-use slint::{
-    CloseRequestResponse, LogicalSize, Model, ModelRc, PhysicalPosition, VecModel, Weak,
-};
+use slint::{CloseRequestResponse, LogicalSize, Model, ModelRc, PhysicalPosition, VecModel, Weak};
 use std::thread;
 
 slint::include_modules!();

@@ -74,6 +74,15 @@ Start-Sleep 1
 Click "^Apply \d+$"
 Start-Sleep 5
 Save-Screen "3-working"
+if ($account -eq "new") {
+    # Closing now would skip the app, so the program has to ask.
+    [Windows.Forms.SendKeys]::SendWait("%{F4}")
+    Start-Sleep 2
+    Save-Screen "3-close"
+    [Windows.Forms.SendKeys]::SendWait("{ESC}n")
+    Start-Sleep 1
+    if (-not (Get-Process postinstall -ErrorAction SilentlyContinue)) { throw "It closed without asking" }
+}
 $null = Wait-Control "^Restart Explorer$" 240
 Scroll-Down
 Save-Screen "4-done"

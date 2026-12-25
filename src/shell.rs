@@ -12,9 +12,9 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetShellWindow, HWND_BROADCAST, IDYES, MB_ICONERROR, MB_ICONWARNING, MB_YESNO, MESSAGEBOX_RESULT,
-    MESSAGEBOX_STYLE, MessageBoxW, SMTO_ABORTIFHUNG, SW_SHOWNORMAL, SendMessageTimeoutW,
-    WM_SETTINGCHANGE,
+    GetShellWindow, HWND_BROADCAST, IDYES, MB_ICONERROR, MB_ICONWARNING, MB_YESNO,
+    MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, MessageBoxW, SMTO_ABORTIFHUNG, SW_SHOWNORMAL,
+    SendMessageTimeoutW, WM_SETTINGCHANGE,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
