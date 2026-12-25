@@ -3,7 +3,7 @@
 use crate::catalog::{APPS, Effective, MANUAL, TWEAKS, Tweak};
 use crate::{elevate, shell, winget};
 use anyhow::Result;
-use slint::{Model, ModelRc, VecModel, Weak};
+use slint::{Model, ModelRc, PhysicalPosition, VecModel, Weak};
 use std::thread;
 
 slint::include_modules!();
@@ -71,8 +71,28 @@ pub fn run() -> Result<()> {
         });
     });
 
+    window.show()?;
+    fit_to_screen(&window);
     work(&window, |ui| ui.detect());
     Ok(window.run()?)
+}
+
+/// Centers the window and keeps the Apply button on screen. Until Windows has a graphics driver, the
+/// screen is often only 1024x768.
+fn fit_to_screen(window: &MainWindow) {
+    const TITLE_BAR: f32 = 32.0;
+    let window = window.window();
+    let scale = window.scale_factor();
+    let area = shell::work_area();
+    let (width, height) = (area.right - area.left, area.bottom - area.top);
+    let title_bar = (TITLE_BAR * scale) as i32;
+    let mut size = window.size();
+    size.height = size.height.min((height - 2 * title_bar).max(0) as u32);
+    window.set_size(size);
+    window.set_position(PhysicalPosition::new(
+        area.left + (width - size.width as i32) / 2,
+        area.top + (height - size.height as i32 - title_bar) / 2,
+    ));
 }
 
 /// Keeps a heading only on the first item of each section.

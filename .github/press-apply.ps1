@@ -27,7 +27,8 @@ function Press($pattern) {
     $control.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 
-Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Format-List EnableLUA, ConsentPromptBehaviorAdmin
+# The image starts with some of these already set.
+Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power" HiberbootEnabled 1
 & "$PSScriptRoot\as-user.ps1" "start postinstall.exe"
 $null = Find-Control "^Apply \d+$"
 Save-Screen "1-before"
@@ -36,6 +37,9 @@ $null = Find-Control "^Undo "
 $null = Find-Control "^Apply$|^Apply \d+$|^Restart Explorer$"
 Start-Sleep 2
 Save-Screen "2-applied"
+Get-Content run.txt
+$window = [Windows.Automation.AutomationElement]::FromHandle((Get-Process postinstall)[0].MainWindowHandle)
+$window.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "ui: " + $_.Current.Name }
 Press "^Restart Explorer$"
 Start-Sleep 8
 Save-Screen "3-explorer"

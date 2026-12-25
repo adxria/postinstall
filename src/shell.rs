@@ -5,11 +5,11 @@ use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
-use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
 use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetShellWindow, HWND_BROADCAST, MB_ICONERROR, MessageBoxW, SMTO_ABORTIFHUNG, SW_SHOWNORMAL,
-    SendMessageTimeoutW, WM_SETTINGCHANGE,
+    GetShellWindow, HWND_BROADCAST, MB_ICONERROR, MessageBoxW, SMTO_ABORTIFHUNG,
+    SPI_GETWORKAREA, SW_SHOWNORMAL, SendMessageTimeoutW, SystemParametersInfoW, WM_SETTINGCHANGE,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -88,6 +88,21 @@ pub fn restart_explorer() -> Result<()> {
     }
     Command::new(windows_dir().join("explorer.exe")).spawn()?;
     Ok(())
+}
+
+/// The primary screen without the taskbar, in physical pixels.
+pub fn work_area() -> RECT {
+    let mut area = RECT::default();
+    // SAFETY: this action writes one RECT. On failure the area stays empty.
+    let _ = unsafe {
+        SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some((&raw mut area).cast()),
+            Default::default(),
+        )
+    };
+    area
 }
 
 pub fn error_box(message: &str) {

@@ -19,7 +19,7 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --check
+      - run: cargo fmt; git diff --exit-code
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - name: Keep the test program for the live tests
@@ -71,10 +71,10 @@ jobs:
           name: tests
       - shell: powershell
         run: |
-          .\.github\as-user.ps1 "$PWD\tests.exe --ignored --nocapture live_winget > out.txt 2>&1"
-          for ($i = 0; $i -lt 300 -and -not (Select-String "test result" out.txt -Quiet); $i++) { Start-Sleep 1 }
-          Get-Content out.txt
-          if (-not (Select-String "test result: ok. 1 passed" out.txt -Quiet)) { throw "failed" }
+          .\.github\as-user.ps1 "tests.exe --ignored --nocapture live_winget"
+          for ($i = 0; $i -lt 240 -and -not (Select-String "test result" run.txt -Quiet -ErrorAction Ignore); $i++) { Start-Sleep 1 }
+          Get-Content run.txt
+          if (-not (Select-String "test result: ok. 1 passed" run.txt -Quiet)) { throw "failed" }
 
   window:
     needs: build

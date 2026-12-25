@@ -26,7 +26,11 @@ fn winget() -> Result<Command> {
 /// The installed version, such as `v1.12.350`.
 pub fn version() -> Result<String> {
     let output = winget()?.arg("--version").output()?;
-    ensure!(output.status.success(), "WinGet does not start.");
+    ensure!(
+        output.status.success(),
+        "WinGet stopped with {}.",
+        output.status
+    );
     Ok(String::from_utf8_lossy(&output.stdout).trim().into())
 }
 
@@ -66,13 +70,15 @@ pub fn install(progress: impl Fn(String)) -> Result<String> {
     }
 
     // The winget command can take a moment to appear after the package is registered.
+    let mut found = version();
     for _ in 0..20 {
-        if let Ok(version) = version() {
-            return Ok(version);
+        if found.is_ok() {
+            break;
         }
         std::thread::sleep(Duration::from_millis(500));
+        found = version();
     }
-    bail!("WinGet is installed but does not start yet. Sign out, sign in and try again.")
+    found.context("WinGet is installed but does not start yet. Sign out and in, then try again")
 }
 
 fn uri(path: &Path) -> Result<Uri> {

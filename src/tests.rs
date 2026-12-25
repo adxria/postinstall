@@ -51,7 +51,7 @@ fn live_every_tweak_applies_and_undoes() {
 #[ignore = "changes this computer"]
 fn live_winget_installs_and_installs_an_app() {
     println!("before: {:?}", winget::version().ok());
-    let version = winget::install(|_| ()).unwrap();
+    let version = winget::install(|step| println!("{step}")).unwrap();
     println!("after: {version}");
     // Updating an up-to-date WinGet must not fail.
     assert_eq!(winget::install(|_| ()).unwrap(), version);

@@ -5,7 +5,7 @@
 
 use crate::catalog::{TWEAKS, Tweak};
 use crate::setting::USER_SID;
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
 use std::process::ExitCode;
 use windows::Win32::Foundation::{ERROR_CANCELLED, HANDLE, HLOCAL, LocalFree, WAIT_OBJECT_0};
@@ -25,7 +25,7 @@ pub const FLAG: &str = "--elevated";
 pub fn set(tweaks: &[&Tweak], enable: bool) -> Result<()> {
     // SAFETY: no arguments and no preconditions.
     if unsafe { IsUserAnAdmin() }.as_bool() {
-        return tweaks.iter().try_for_each(|tweak| tweak.set(enable));
+        return set_all(tweaks.iter().copied(), enable);
     }
     let ids: Vec<_> = tweaks.iter().map(|tweak| tweak.id).collect();
     let switch = if enable { "on" } else { "off" };
@@ -46,11 +46,8 @@ pub fn serve(args: &[String]) -> ExitCode {
             bail!("missing arguments");
         };
         USER_SID.set(sid.clone()).expect("set only here");
-        for id in ids {
-            let tweak = TWEAKS.iter().find(|tweak| tweak.id == id);
-            tweak.context("unknown tweak")?.set(switch == "on")?;
-        }
-        Ok(())
+        let tweaks = TWEAKS.iter().filter(|tweak| ids.iter().any(|id| id == tweak.id));
+        set_all(tweaks, switch == "on")
     })();
     let Err(error) = result else {
         return ExitCode::SUCCESS;
@@ -60,6 +57,12 @@ pub fn serve(args: &[String]) -> ExitCode {
         .map_or(1, |error| error.code().0);
     // ExitCode only carries a byte, and the window wants to show the real error.
     std::process::exit(code)
+}
+
+/// Tries every tweak even if one fails, and returns the first error.
+fn set_all<'a>(tweaks: impl Iterator<Item = &'a Tweak>, enable: bool) -> Result<()> {
+    let results: Vec<_> = tweaks.map(|tweak| tweak.set(enable)).collect();
+    results.into_iter().collect()
 }
 
 fn run(arguments: &str) -> Result<u32> {
