@@ -9,15 +9,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
-use windows::Management::Deployment::{DeploymentOptions, PackageManager};
 use windows::Win32::Foundation::ERROR_INSTALL_PACKAGE_DOWNGRADE;
-use windows::core::{HRESULT, HSTRING};
+use windows::core::HRESULT;
 
 const RELEASE: &str = "https://github.com/microsoft/winget-cli/releases/latest/download";
 const RELEASE_INFO: &str = "https://api.github.com/repos/microsoft/winget-cli/releases/latest";
 const FAMILY: &str = "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe";
 const BUNDLE: &str = "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle";
 const DEPENDENCIES: &str = "DesktopAppInstaller_Dependencies.zip";
+const CATALOG: &str = "https://cdn.winget.microsoft.com/cache/source2.msix";
 const LICENSE: &str = "License1.xml";
 
 fn winget() -> Result<Command> {
@@ -61,20 +61,7 @@ pub fn install(progress: impl Fn(String)) -> Result<String> {
     );
     elevate::provision_winget(folder)?;
 
-    // Windows would do this at the next sign-in. Do not ask it to close apps that use the old version:
-    // it then ends this process too.
-    let registered = PackageManager::new()?
-        .RegisterPackageByFamilyNameAndOptionalPackagesAsync(
-            &HSTRING::from(FAMILY),
-            None,
-            DeploymentOptions::None,
-            None,
-            None,
-        )?
-        .join()?;
-    if registered.ExtendedErrorCode()?.is_err() {
-        bail!("{}", registered.ErrorText()?);
-    }
+    register()?;
 
     // The winget command can take a moment to appear.
     let mut found = version();
@@ -86,6 +73,29 @@ pub fn install(progress: impl Fn(String)) -> Result<String> {
         found = version();
     }
     found.context("WinGet is installed but does not start yet. Sign out and in, then try again")
+}
+
+/// Activates the package for this account, which Windows would do at the next sign-in, and adds WinGet's
+/// app catalog, which is often still missing on a new account. This is a separate process because
+/// Windows' deployment library can crash the one that updates an existing WinGet.
+fn register() -> Result<()> {
+    let script = format!(
+        "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+        try {{
+            Add-AppxPackage -RegisterByFamilyName -MainPackage {FAMILY}
+            Add-AppxPackage {CATALOG}
+        }} catch {{ $_.Exception.Message; exit 1 }}"
+    );
+    let output = system_command(r"WindowsPowerShell\v1.0\powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .stdin(Stdio::null())
+        .output()?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout).trim()
+    );
+    Ok(())
 }
 
 /// The elevated part of [`install`]. Windows refuses packages without a trusted signature, so it does

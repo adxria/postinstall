@@ -18,8 +18,6 @@ slint = { version = "1.19", default-features = false, features = [
     "unstable-winit-030",
 ] }
 windows = { version = "0.62", features = [
-    "Foundation_Collections",
-    "Management_Deployment",
     "Win32_Foundation",
     "Win32_Media_Audio",
     "Win32_Security",
