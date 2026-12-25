@@ -79,9 +79,10 @@ jobs:
           name: tests
       - shell: powershell
         run: |
-          .\.github\as-user.ps1 "tests.exe --ignored --nocapture live_winget"
-          for ($i = 0; $i -lt 240 -and -not (Select-String "test result" run.txt -Quiet -ErrorAction Ignore); $i++) { Start-Sleep 1 }
+          .\.github\as-new-user.ps1 "tests.exe --ignored --nocapture live_winget"
+          for ($i = 0; $i -lt 150 -and -not (Select-String "test result" run.txt -Quiet -ErrorAction Ignore); $i++) { Start-Sleep 1 }
           Get-Content run.txt
+          Get-CimInstance Win32_Process -Filter "Name='dism.exe' or Name='winget.exe' or Name='tar.exe' or Name='tests.exe' or Name='consent.exe'" | ForEach-Object { "left: $($_.CommandLine)" }
           if (-not (Select-String "test result: ok. 1 passed" run.txt -Quiet)) { throw "failed" }
 
   window:
@@ -89,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        login: [normal, restricted]
+        account: [current, new]
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v5
@@ -98,9 +99,9 @@ jobs:
           name: postinstall
       - name: Press Apply and check the result
         shell: powershell
-        run: .\.github\press-apply.ps1 ${{ matrix.login }}
+        run: .\.github\press-apply.ps1 ${{ matrix.account }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots-${{ matrix.login }}
+          name: screenshots-${{ matrix.account }}
           path: "*.png"

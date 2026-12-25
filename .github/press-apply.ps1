@@ -1,5 +1,5 @@
-# Runs the real program without administrator rights, presses Apply, and checks what changed.
-param($login)
+# Runs the real program, presses Apply, and checks what changed.
+param([ValidateSet("current", "new")]$account)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 
@@ -30,10 +30,12 @@ function Press($pattern) {
 
 # The image starts with some of these already set.
 Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power" HiberbootEnabled 1
-if ($login -eq "normal") {
-    & "$PSScriptRoot\as-user.ps1" "start postinstall.exe"
+if ($account -eq "new") {
+    & "$PSScriptRoot\as-new-user.ps1" "postinstall.exe"
+    $hive = "Registry::HKEY_USERS\$((Get-LocalUser tester).SID)"
 } else {
-    runas.exe /trustlevel:0x20000 "$PWD\postinstall.exe"
+    Start-Process .\postinstall.exe
+    $hive = "HKCU:"
 }
 $null = Find-Control "^Apply \d+$"
 Save-Screen "1-before"
@@ -52,14 +54,17 @@ Start-Sleep 1
 Save-Screen "2-scrolled"
 $window = [Windows.Automation.AutomationElement]::FromHandle((Get-Process postinstall)[0].MainWindowHandle)
 $window.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "ui: " + $_.Current.Name }
-Press "^Restart Explorer$"
-Start-Sleep 8
-Save-Screen "3-explorer"
+if ($account -eq "current") {
+    # Explorer belongs to the current account, so only that one may restart it.
+    Press "^Restart Explorer$"
+    Start-Sleep 8
+    Save-Screen "3-explorer"
+}
 
 $expected = @(
     @("HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 0),
-    @("HKCU:\Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1),
-    @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt", 0)
+    @("$hive\Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1),
+    @("$hive\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt", 0)
 )
 foreach ($setting in $expected) {
     $value = (Get-ItemProperty $setting[0]).($setting[1])
