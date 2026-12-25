@@ -105,7 +105,7 @@ fn run(job: &str) -> Result<()> {
         }
         let mut code = 0;
         GetExitCodeProcess(info.hProcess, &mut code)?;
-        Ok(HRESULT(code as i32).ok()?)
+        Ok(HRESULT::from_win32(code).ok()?)
     }
 }
 

@@ -42,6 +42,14 @@ $null = Find-Control "^Undo "
 $null = Find-Control "^Apply$|^Apply \d+$|^Restart Explorer$"
 Start-Sleep 2
 Save-Screen "2-applied"
+# The administrator settings are at the end of the list. Only visible rows can be read.
+Add-Type -Namespace Win32 -Name Mouse -MemberDefinition '
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);'
+$null = [Win32.Mouse]::SetCursorPos(500, 400)
+foreach ($i in 1..40) { [Win32.Mouse]::mouse_event(0x800, 0, 0, -120, [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 }
+Start-Sleep 1
+Save-Screen "2-scrolled"
 $window = [Windows.Automation.AutomationElement]::FromHandle((Get-Process postinstall)[0].MainWindowHandle)
 $window.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "ui: " + $_.Current.Name }
 Press "^Restart Explorer$"

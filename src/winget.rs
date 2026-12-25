@@ -96,14 +96,14 @@ pub fn provision(folder: &Path) -> Result<()> {
         option
     };
     let mut dism = system_command("dism.exe");
-    dism.args(["/Online", "/Quiet", "/NoRestart"])
-        .args(["/Add-ProvisionedAppxPackage", "/Region:all"])
+    dism.args(["/Online", "/Add-ProvisionedAppxPackage"])
         .arg(option("/PackagePath:", &folder.join(BUNDLE)))
         .arg(option("/LicensePath:", &folder.join(LICENSE)));
     for entry in fs::read_dir(folder.join("x64"))? {
         dism.arg(option("/DependencyPackagePath:", &entry?.path()));
     }
-    let code = HRESULT(dism.status()?.code().unwrap_or(1));
+    dism.arg("/Region:all");
+    let code = HRESULT::from_win32(dism.status()?.code().unwrap_or(1) as u32);
     if code != ERROR_INSTALL_PACKAGE_DOWNGRADE.to_hresult() {
         code.ok()?;
     }
