@@ -8,15 +8,14 @@ use crate::setting::USER_SID;
 use crate::winget;
 use anyhow::{Result, anyhow, bail};
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
-use std::path::Path;
 use std::process::ExitCode;
 use windows::Win32::Foundation::{
-    E_FAIL, ERROR_CANCELLED, HANDLE, HLOCAL, LocalFree, WAIT_OBJECT_0,
+    E_FAIL, ERROR_CANCELLED, HANDLE, HLOCAL, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
 use windows::Win32::System::Threading::{
-    GetCurrentProcess, GetExitCodeProcess, INFINITE, OpenProcessToken, WaitForSingleObject,
+    GetCurrentProcess, GetExitCodeProcess, OpenProcessToken, WaitForSingleObject,
 };
 use windows::Win32::UI::Shell::{
     IsUserAnAdmin, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
@@ -36,15 +35,16 @@ pub fn set(tweaks: &[&Tweak], enable: bool) -> Result<()> {
     let ids: Vec<_> = tweaks.iter().map(|tweak| tweak.id).collect();
     let switch = if enable { "on" } else { "off" };
     let sid = user_sid()?;
-    run(&format!("{TWEAKS_JOB} {sid} {switch} {}", ids.join(" ")))
+    let job = format!("{TWEAKS_JOB} {sid} {switch} {}", ids.join(" "));
+    run(&job, || ())
 }
 
-/// Adds the downloaded WinGet package and its license to Windows.
-pub fn provision_winget(folder: &Path) -> Result<()> {
+/// Downloads WinGet and adds it to Windows. Calls `meanwhile` regularly until that is done.
+pub fn provision_winget(meanwhile: impl Fn()) -> Result<()> {
     if is_elevated() {
-        return winget::provision(folder);
+        return winget::provision();
     }
-    run(&format!("{WINGET_JOB} \"{}\"", folder.display()))
+    run(WINGET_JOB, meanwhile)
 }
 
 /// The elevated side. The arguments are the ones built above.
@@ -56,7 +56,7 @@ pub fn serve(args: &[String]) -> ExitCode {
             let tweaks = TWEAKS.iter().filter(|tweak| ids.contains(&tweak.id));
             set_all(tweaks, switch == "on")
         }
-        [WINGET_JOB, folder] => winget::provision(Path::new(folder)),
+        [WINGET_JOB] => winget::provision(),
         _ => Err(anyhow!("unknown job")),
     };
     let Err(error) = result else {
@@ -71,8 +71,9 @@ pub fn serve(args: &[String]) -> ExitCode {
 
 /// Tries every tweak even if one fails, and returns the first error.
 fn set_all<'a>(tweaks: impl Iterator<Item = &'a Tweak>, enable: bool) -> Result<()> {
-    let results: Vec<_> = tweaks.map(|tweak| tweak.set(enable)).collect();
-    results.into_iter().collect()
+    tweaks
+        .map(|tweak| tweak.set(enable))
+        .fold(Ok(()), Result::and)
 }
 
 fn is_elevated() -> bool {
@@ -80,7 +81,7 @@ fn is_elevated() -> bool {
     unsafe { IsUserAnAdmin() }.as_bool()
 }
 
-fn run(job: &str) -> Result<()> {
+fn run(job: &str, meanwhile: impl Fn()) -> Result<()> {
     let program = HSTRING::from(std::env::current_exe()?.as_path());
     let arguments = HSTRING::from(format!("{FLAG} {job}"));
     let mut info = SHELLEXECUTEINFOW {
@@ -100,8 +101,12 @@ fn run(job: &str) -> Result<()> {
             return Err(error.into());
         }
         let _process = OwnedHandle::from_raw_handle(info.hProcess.0);
-        if WaitForSingleObject(info.hProcess, INFINITE) != WAIT_OBJECT_0 {
-            return Err(windows::core::Error::from_thread().into());
+        loop {
+            match WaitForSingleObject(info.hProcess, 250) {
+                WAIT_OBJECT_0 => break,
+                WAIT_TIMEOUT => meanwhile(),
+                _ => return Err(windows::core::Error::from_thread().into()),
+            }
         }
         let mut code = 0;
         GetExitCodeProcess(info.hProcess, &mut code)?;

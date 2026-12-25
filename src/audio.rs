@@ -87,18 +87,16 @@ pub fn set(enable: bool) -> Result<()> {
     // stays valid until it is freed.
     unsafe {
         let policy: IPolicyConfig = CoCreateInstance(&POLICY_CONFIG, None, CLSCTX_ALL)?;
+        // One microphone that refuses must not keep the others from being changed.
+        let mut result = Ok(());
         for device in microphones {
             let id = device.GetId()?;
-            let result = [ALLOW_EXCLUSIVE, EXCLUSIVE_PRIORITY]
-                .iter()
-                .try_for_each(|key| {
-                    policy
-                        .set_property_value(PCWSTR(id.0), 0, key, &allowed)
-                        .ok()
-                });
+            for key in [ALLOW_EXCLUSIVE, EXCLUSIVE_PRIORITY] {
+                let set = policy.set_property_value(PCWSTR(id.0), 0, &key, &allowed);
+                result = result.and(set.ok());
+            }
             CoTaskMemFree(Some(id.0.cast()));
-            result?;
         }
+        Ok(result?)
     }
-    Ok(())
 }

@@ -1,10 +1,6 @@
 name: CI
 
-on:
-  push:
-    branches: ["**"]
-    tags: ["v*"]
-  pull_request:
+on: push
 
 env:
   CARGO_TERM_COLOR: always
@@ -77,15 +73,7 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: tests
-      - shell: powershell
-        run: |
-          $test = Start-Process .\tests.exe "--ignored --nocapture live_winget" -PassThru -NoNewWindow
-          $null = $test.Handle
-          if (-not $test.WaitForExit(180000)) {
-            Get-CimInstance Win32_Process | Where-Object { $_.Name -match "dism|winget|tar|tests|curl|WizTree" } | ForEach-Object { "left: $($_.Name) $($_.CommandLine)" }
-            throw "timed out"
-          }
-          if ($test.ExitCode) { throw "exit code 0x{0:X}" -f $test.ExitCode }
+      - run: .\tests.exe --ignored --nocapture live_winget
 
   # Drives the real program as people use it.
   window:

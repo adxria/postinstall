@@ -4,7 +4,9 @@ use crate::catalog::{APPS, Effective, MANUAL, TWEAKS, Tweak};
 use crate::{elevate, shell, winget};
 use anyhow::Result;
 use slint::winit_030::winit::window::Theme;
-use slint::{LogicalSize, Model, ModelRc, PhysicalPosition, VecModel, Weak};
+use slint::{
+    CloseRequestResponse, LogicalSize, Model, ModelRc, PhysicalPosition, VecModel, Weak,
+};
 use std::thread;
 
 slint::include_modules!();
@@ -76,8 +78,19 @@ pub fn run() -> Result<()> {
         });
     });
 
+    let weak = window.as_weak();
+    window.window().on_close_requested(move || {
+        let busy = weak.unwrap().get_busy();
+        if busy && !shell::confirm("postinstall is not done yet. Close it and skip the rest?") {
+            return CloseRequestResponse::KeepWindowShown;
+        }
+        CloseRequestResponse::HideWindow
+    });
+
     fit_to_screen(&window);
-    work(&window, |ui| ui.detect());
+    // The buttons stay on. A row can only be used once its own state is known.
+    let ui = Ui(window.as_weak());
+    thread::spawn(move || ui.detect());
     Ok(window.run()?)
 }
 
@@ -283,7 +296,12 @@ impl Ui {
 
     fn report_tweak(&self, index: usize, tweak: &Tweak, enable: bool, result: Result<()>) {
         if let Err(error) = result {
-            return self.failed(Page::Settings, index, format!("{error:#}"));
+            // After a failed undo the tweak is usually still on.
+            let status = match tweak.is_on() {
+                Ok(true) => Status::Done,
+                _ => Status::Failed,
+            };
+            return self.show(Page::Settings, index, status, format!("{error:#}"));
         }
         let note = match tweak.effective {
             Effective::Now => "",
@@ -322,17 +340,19 @@ impl Ui {
         }
     }
 
+    /// Returns whether WinGet can be used afterwards.
     fn install_winget(&self) -> bool {
-        self.working(Page::Apps, WINGET, "Starting…");
-        match winget::install(|note| self.working(Page::Apps, WINGET, note)) {
-            Ok(version) => {
-                self.show(Page::Apps, WINGET, Status::Done, version);
-                true
-            }
-            Err(error) => {
-                self.failed(Page::Apps, WINGET, format!("{error:#}"));
-                false
-            }
-        }
+        let result = winget::install(|note| self.working(Page::Apps, WINGET, note));
+        let (status, note) = match (result, winget::version()) {
+            (Ok(version), _) => (Status::Done, version),
+            // A failed update leaves the old version in place.
+            (Err(error), Ok(version)) => (
+                Status::Done,
+                format!("{version}. The update did not finish: {error:#}"),
+            ),
+            (Err(error), Err(_)) => (Status::Failed, format!("{error:#}")),
+        };
+        self.show(Page::Apps, WINGET, status, note);
+        status == Status::Done
     }
 }

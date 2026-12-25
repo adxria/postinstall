@@ -43,9 +43,11 @@ impl Tweak {
 
     /// Applies the tweak or restores the Windows defaults, then reads it back to be sure.
     pub fn set(&self, enable: bool) -> Result<()> {
-        for setting in self.settings {
-            setting.set(enable)?;
-        }
+        // One refused value must not keep the others from being tried.
+        let settings = self.settings.iter();
+        settings
+            .map(|setting| setting.set(enable))
+            .fold(Ok(()), Result::and)?;
         ensure!(
             self.is_on()? == enable,
             "Windows did not keep this change. Use Open to do it by hand."

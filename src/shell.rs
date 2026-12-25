@@ -6,11 +6,15 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 use windows::Win32::Foundation::{LPARAM, RECT, WPARAM};
-use windows::Win32::UI::HiDpi::GetDpiForSystem;
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
+};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetShellWindow, HWND_BROADCAST, MB_ICONERROR, MessageBoxW, SMTO_ABORTIFHUNG, SPI_GETWORKAREA,
-    SW_SHOWNORMAL, SendMessageTimeoutW, SystemParametersInfoW, WM_SETTINGCHANGE,
+    GetShellWindow, HWND_BROADCAST, IDYES, MB_ICONERROR, MB_ICONWARNING, MB_YESNO, MESSAGEBOX_RESULT,
+    MESSAGEBOX_STYLE, MessageBoxW, SMTO_ABORTIFHUNG, SW_SHOWNORMAL, SendMessageTimeoutW,
+    WM_SETTINGCHANGE,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -91,31 +95,31 @@ pub fn restart_explorer() -> Result<()> {
     Ok(())
 }
 
-/// The primary screen without the taskbar in physical pixels, and its scale factor.
+/// The primary screen without the taskbar in physical pixels, and its current scale factor.
 pub fn work_area() -> (RECT, f32) {
-    let mut area = RECT::default();
-    // SAFETY: this action writes one RECT. On failure the area stays empty.
-    let _ = unsafe {
-        SystemParametersInfoW(
-            SPI_GETWORKAREA,
-            0,
-            Some((&raw mut area).cast()),
-            Default::default(),
-        )
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
     };
-    // SAFETY: no arguments and no preconditions.
-    let dpi = unsafe { GetDpiForSystem() };
-    (area, dpi as f32 / 96.0)
+    let (mut dpi, mut dpi_y) = (96, 96);
+    // SAFETY: the structure and both numbers are live and writable. There is always a primary screen.
+    unsafe {
+        let screen = MonitorFromPoint(Default::default(), MONITOR_DEFAULTTOPRIMARY);
+        let _ = GetMonitorInfoW(screen, &mut info);
+        let _ = GetDpiForMonitor(screen, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
+    }
+    (info.rcWork, dpi as f32 / 96.0)
 }
 
 pub fn error_box(message: &str) {
+    message_box(message, MB_ICONERROR);
+}
+
+pub fn confirm(question: &str) -> bool {
+    message_box(question, MB_ICONWARNING | MB_YESNO) == IDYES
+}
+
+fn message_box(message: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     // SAFETY: both strings outlive the call.
-    unsafe {
-        MessageBoxW(
-            None,
-            &HSTRING::from(message),
-            w!("postinstall"),
-            MB_ICONERROR,
-        )
-    };
+    unsafe { MessageBoxW(None, &HSTRING::from(message), w!("postinstall"), style) }
 }
