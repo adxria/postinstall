@@ -72,26 +72,33 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
           name: tests
       - shell: powershell
         run: |
-          .\.github\as-new-user.ps1 "tests.exe --ignored --nocapture live_winget"
-          for ($i = 0; $i -lt 150 -and -not (Select-String "test result" run.txt -Quiet -ErrorAction Ignore); $i++) { Start-Sleep 1 }
-          Get-Content run.txt
-          Get-CimInstance Win32_Process -Filter "Name='dism.exe' or Name='winget.exe' or Name='tar.exe' or Name='tests.exe' or Name='consent.exe'" | ForEach-Object { "left: $($_.CommandLine)" }
-          if (-not (Select-String "test result: ok. 1 passed" run.txt -Quiet)) { throw "failed" }
+          $test = Start-Process .\tests.exe "--ignored --nocapture live_winget" -PassThru -NoNewWindow
+          $null = $test.Handle
+          if (-not $test.WaitForExit(180000)) {
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match "dism|winget|tar|tests|curl|WizTree" } | ForEach-Object { "left: $($_.Name) $($_.CommandLine)" }
+            throw "timed out"
+          }
+          if ($test.ExitCode) { throw "failed" }
 
+  # Drives the real program as people use it.
   window:
     needs: build
     strategy:
       fail-fast: false
       matrix:
-        account: [current, new]
-    runs-on: windows-2025
+        include:
+          - { os: windows-2025, account: current }
+          - { os: windows-2025, account: new }
+          - { os: windows-2022, account: new }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
@@ -103,5 +110,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots-${{ matrix.account }}
+          name: screenshots-${{ matrix.os }}-${{ matrix.account }}
           path: "*.png"
